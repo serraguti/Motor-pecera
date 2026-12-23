@@ -22,7 +22,7 @@ const char* mqttServer = "192.168.1.157";
 const int mqttPort = 1883;
 const char* mqttUser = "serragutimqtt";
 const char* mqttPassword = "serrañhome";
-
+bool otaEnCurso = false;
 //WIFI
 // Set your Static IP address
 IPAddress local_IP(192, 168, 1, 105);
@@ -36,9 +36,9 @@ PubSubClient mqttClient(espClient);
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 
-String ultimacomida = " 07/01/2025 19:47 ";
+String ultimacomida = " 23/12/2026 11:25 ";
 
-String ultimocambio = " 03/12/2024 10:14 ";
+String ultimocambio = " 23/12/2026 10:14 ";
 
 void ponerLogotipo(){
     u8g2.setDrawColor(1);
@@ -157,7 +157,6 @@ void OnMqttReceived(char *topic, byte *payload, unsigned int length)
           StopMotor();
         }
     }       
- 
 }
 
 void encenderLed(){
@@ -182,6 +181,7 @@ void InitOTA()
   ArduinoOTA.setHostname("ESP32-pecera");
   ArduinoOTA.onStart([]()
   {
+      otaEnCurso = true;
       String type;
       if (ArduinoOTA.getCommand() == U_FLASH) {
         type = "sketch";
@@ -228,10 +228,16 @@ void ConnectMqtt()
     while (!mqttClient.connected())
     {      
       Serial.println("Connecting to MQTT...");
-      if (mqttClient.connect("ESP32Client", mqttUser, mqttPassword )){
+      // Ultimo aviso (LWT): si el comedero se desconecta sin avisar (corte de luz,
+      // WiFi caido...), el servidor MQTT publica "offline" en bicho/estado y lo
+      // deja guardado (retenido) para que Home Assistant lo sepa siempre.
+      if (mqttClient.connect("ESP32-pecera", mqttUser, mqttPassword,
+                        "bicho/estado", 1, true, "offline")){
         SuscribeMqtt();
         Serial.println("Connected to MQTT");
         //apagarLed();
+        // Estado retenido: Home Assistant lo lee aunque se reinicie despues.
+        mqttClient.publish("bicho/estado", "online", true);
         mqttClient.publish("bicho","conectado!!!");
         mqttClient.publish("bicho","conectado mqtt");
       }else
@@ -292,6 +298,7 @@ void setup() {
 // the loop routine runs over and over again forever:
 void loop() {
   ArduinoOTA.handle();
+  if (otaEnCurso) return;   // durante la subida no hacemos nada más
   //encenderLed();
   HandleMqtt();
     valorPulsadorStop = digitalRead(pulsadorPinStop);
